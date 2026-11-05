@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -561,7 +562,8 @@ public class Engine {
                         cameraName = ti.tags.getString("Camera");
                      } catch (Exception e) {
                         //continue waiting
-                        if (!core_.isSequenceRunning() && core_.getRemainingImageCount() == 0) {
+                        if (!anySequenceRunning(cameraImageCounts.keySet())
+                              && core_.getRemainingImageCount() == 0) {
                            throw new RuntimeException("Expected images did not arrive in circular buffer");
                         }
                         // check it timeout has been exceeded. This is used in the case of a camera waiting for
@@ -569,8 +571,23 @@ public class Engine {
                         if (event.getSequence().get(i).getTimeoutMs() != null) {
                            if (System.currentTimeMillis() - startCopyTime > event.getSequence().get(i).getTimeoutMs()) {
                               timeout = true;
-                              core_.stopSequenceAcquisition();
-                              while (core_.isSequenceRunning()) {
+                              Set<String> stoppedCameras = new HashSet<>();
+                              for (String cameraDeviceName : cameraImageCounts.keySet()) {
+                                 try {
+                                    if (core_.isSequenceRunning(cameraDeviceName)) {
+                                       core_.stopSequenceAcquisition(cameraDeviceName);
+                                    }
+                                    stoppedCameras.add(cameraDeviceName);
+                                 } catch (Exception ex) {
+                                    core_.logMessage("Error stopping sequence acquisition on "
+                                          + cameraDeviceName + ": " + ex.getMessage());
+                                 }
+                              }
+                              while (anySequenceRunning(stoppedCameras)) {
+                                    // an abort ends this wait: a camera may never report stopped
+                                    if (event.acquisition_.isAbortRequested()) {
+                                       break;
+                                    }
                                     try {
                                         Thread.sleep(1);
                                     } catch (InterruptedException ex) {
@@ -579,6 +596,12 @@ public class Engine {
                               }
                               break;
                            }
+                        }
+                        // the buffer is empty: wait a moment before polling again
+                        try {
+                           Thread.sleep(1);
+                        } catch (InterruptedException ex) {
+                           throw new RuntimeException("Interrupted while waiting for images");
                         }
                      }
                   } else {
@@ -690,6 +713,25 @@ public class Engine {
       if (timeout) {
          throw new TimeoutException("Timeout waiting for images to arrive in circular buffer");
       }
+   }
+
+   /**
+    * Returns true if any of the cameras a sequence was started on is still acquiring.
+    *
+    * @param cameraDeviceNames the cameras the sequence was started on
+    * @return true if any camera is still acquiring
+    */
+   private boolean anySequenceRunning(Set<String> cameraDeviceNames) {
+      for (String cameraDeviceName : cameraDeviceNames) {
+         try {
+            if (core_.isSequenceRunning(cameraDeviceName)) {
+               return true;
+            }
+         } catch (Exception e) {
+            // thrown when this label is not an initialized camera, so it is not acquiring
+         }
+      }
+      return false;
    }
 
    private void abortIfRequested(AcquisitionEvent event,
