@@ -430,9 +430,7 @@ public class Engine {
             try {
                acquireImages(event, hardwareSequencesInProgress);
             } catch (TimeoutException e) {
-               // Don't abort on a timeout
-               // TODO: this could probably be an option added to the acquisition in the future
-               System.err.println("Timeout while acquiring images");
+               handleImageTimeout(event, e);
             }
 
             // if the acquisition was aborted, make sure everything shuts down properly
@@ -712,6 +710,24 @@ public class Engine {
 
       if (timeout) {
          throw new TimeoutException("Timeout waiting for images to arrive in circular buffer");
+      }
+   }
+
+   /**
+    * Writes the timeout to the core log. The images that arrived are kept and the acquisition
+    * moves on to the next event, unless it was set to abort on a timeout with
+    * {@link Acquisition#setAbortOnTimeout}: then it ends with an error.
+    *
+    * @param event the event that timed out
+    * @param e the timeout exception
+    */
+   private void handleImageTimeout(AcquisitionEvent event, TimeoutException e) {
+      core_.logMessage("Timeout while acquiring images for " + event.getAxesAsJSONString()
+            + ": " + e.getMessage());
+      if (event.acquisition_.isAbortOnTimeout()) {
+         HardwareControlException hce = new HardwareControlException(e.toString());
+         event.acquisition_.abort(hce);
+         throw hce;
       }
    }
 
