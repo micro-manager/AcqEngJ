@@ -171,9 +171,12 @@ public class TestImageTimeout {
          logged.add(message);
       }
 
+      /** Acts like a core with debug logging off, so a {@code debugOnly} message is dropped. */
       @Override
       public void logMessage(String message, boolean debugOnly) {
-         logged.add(message);
+         if (!debugOnly) {
+            logged.add(message);
+         }
       }
    }
 }
