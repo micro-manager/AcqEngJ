@@ -317,9 +317,8 @@ public class Engine {
    @SuppressWarnings({"checkstyle:ParenPad", "checkstyle:OperatorWrap", "checkstyle:LineLength", "checkstyle:NonEmptyAtclauseDescription"})
    private void executeAcquisitionEvent(AcquisitionEvent event) throws InterruptedException {
       //check if we should pause until the minimum start time of the event has occured
-      while (event.getMinimumStartTimeAbsolute() != null && 
-              System.currentTimeMillis() < event.getMinimumStartTimeAbsolute()) {
-         long waitTime = event.getMinimumStartTimeAbsolute() - System.currentTimeMillis();
+      while (event.getMsUntilMinimumStartTime() > 0) {
+         long waitTime = event.getMsUntilMinimumStartTime();
          event.acquisition_.blockUnlessAborted(waitTime);
          try {
             if (event.acquisition_.isAbortRequested()) {
@@ -411,8 +410,7 @@ public class Engine {
 
          // Hardware hook may have modified wait time, so check again if we should
          // pause until the minimum start time of the event has occurred.
-         while (event.getMinimumStartTimeAbsolute() != null &&
-               System.currentTimeMillis() < event.getMinimumStartTimeAbsolute()) {
+         while (event.getMsUntilMinimumStartTime() > 0) {
             try {
                abortIfRequested(event, hardwareSequencesInProgress);
                Thread.sleep(1);

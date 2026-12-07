@@ -55,7 +55,8 @@ public class Acquisition implements AcquisitionAPI {
    protected volatile CountDownLatch eventsFinished_ = new CountDownLatch(1);
    protected volatile CountDownLatch abortRequested_ = new CountDownLatch(1);
    protected JSONObject summaryMetadata_;
-   private long startTimeMs_ = -1;
+   private volatile long startTimeMs_ = -1;
+   private volatile long startTimeNs_;
    private volatile boolean paused_ = false;
    protected AcqEngJDataSink dataSink_;
    private Consumer<JSONObject> summaryMetadataProcessor_;
@@ -398,7 +399,24 @@ public class Acquisition implements AcquisitionAPI {
    }
 
    public void setStartTimeMs(long time) {
+      // convert time to the nanoTime clock by its distance from now
+      startTimeNs_ = System.nanoTime() + (time - System.currentTimeMillis()) * 1000000L;
       startTimeMs_ = time;
+   }
+
+   /**
+    * Returns the milliseconds until a time given relative to the start of the acquisition.
+    * Based on {@code System.nanoTime()}, which is unaffected by changes to the system clock.
+    *
+    * @param msAfterStart a time in milliseconds relative to the start time
+    * @return the milliseconds left, rounded up, or 0 if there is nothing to wait for
+    */
+   long getMsUntil(long msAfterStart) {
+      if (startTimeMs_ == -1) {
+         return 0;
+      }
+      long ns = startTimeNs_ + msAfterStart * 1000000L - System.nanoTime();
+      return ns <= 0 ? 0 : (ns + 999999L) / 1000000L;
    }
 
    public boolean isPaused() {

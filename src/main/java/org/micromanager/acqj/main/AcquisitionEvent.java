@@ -674,6 +674,18 @@ public class AcquisitionEvent {
       return acquisition_.getStartTimeMs() + miniumumStartTimeMs_;
    }
 
+   /**
+    * Returns the milliseconds until the minimum start time.
+    *
+    * @return the milliseconds left, or 0 if there is nothing to wait for
+    */
+   public long getMsUntilMinimumStartTime() {
+      if (miniumumStartTimeMs_ == null) {
+         return 0;
+      }
+      return acquisition_.getMsUntil(miniumumStartTimeMs_);
+   }
+
    public List<AcquisitionEvent> getSequence() {
       return sequence_;
    }
