@@ -5,8 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -214,20 +212,8 @@ public class TestTwoCameraSequenceEnd {
       acq_ = new Acquisition(new BlackHoleDataSink(), false);
    }
 
-   /** Calls the engine's private acquireImages and rethrows its exception unwrapped. */
    private void acquireImages(AcquisitionEvent volume) throws Exception {
-      Method m = Engine.class.getDeclaredMethod(
-            "acquireImages", AcquisitionEvent.class, HardwareSequences.class);
-      m.setAccessible(true);
-      try {
-         m.invoke(engine_, volume, new HardwareSequences());
-      } catch (InvocationTargetException e) {
-         Throwable cause = e.getCause();
-         if (cause instanceof Exception) {
-            throw (Exception) cause;
-         }
-         throw e;
-      }
+      engine_.acquireImages(volume, new HardwareSequences());
    }
 
    /** One volume of {@link #SLICES} slices, each slice imaged by both cameras. */

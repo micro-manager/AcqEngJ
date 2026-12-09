@@ -452,8 +452,8 @@ public class Engine {
     * @throws HardwareControlException
     */
    @SuppressWarnings({"checkstyle:LineLength", "checkstyle:Indentation", "checkstyle:ParenPad", "checkstyle:WhitespaceAround", "checkstyle:NonEmptyAtclauseDescription", "checkstyle:JavadocParagraph"})
-   private void acquireImages(final AcquisitionEvent event,
-                              HardwareSequences hardwareSequencesInProgress) throws HardwareControlException, TimeoutException {
+   void acquireImages(final AcquisitionEvent event, HardwareSequences hardwareSequencesInProgress)
+         throws HardwareControlException, TimeoutException {
       HashMap<String, Integer> cameraImageCounts = event.getCameraImageCounts(core_.getCameraDevice());
       try {
          if (event.getSequence() != null && event.getSequence().size() > 1) {
