@@ -547,6 +547,9 @@ public class Engine {
             String cameraName = null;
             while (ti == null) {
                if (event.acquisition_.isAbortRequested()) {
+                  if (event.getSequence() != null && event.getSequence().size() > 1) {
+                     stopCameraSequences(cameraImageCounts.keySet());
+                  }
                   return;
                }
 
@@ -569,18 +572,7 @@ public class Engine {
                         if (event.getSequence().get(i).getTimeoutMs() != null) {
                            if (System.currentTimeMillis() - startCopyTime > event.getSequence().get(i).getTimeoutMs()) {
                               timeout = true;
-                              Set<String> stoppedCameras = new HashSet<>();
-                              for (String cameraDeviceName : cameraImageCounts.keySet()) {
-                                 try {
-                                    if (core_.isSequenceRunning(cameraDeviceName)) {
-                                       core_.stopSequenceAcquisition(cameraDeviceName);
-                                    }
-                                    stoppedCameras.add(cameraDeviceName);
-                                 } catch (Exception ex) {
-                                    core_.logMessage("Error stopping sequence acquisition on "
-                                          + cameraDeviceName + ": " + ex.getMessage());
-                                 }
-                              }
+                              Set<String> stoppedCameras = stopCameraSequences(cameraImageCounts.keySet());
                               while (anySequenceRunning(stoppedCameras)) {
                                     // an abort ends this wait: a camera may never report stopped
                                     if (event.acquisition_.isAbortRequested()) {
@@ -732,10 +724,33 @@ public class Engine {
    }
 
    /**
-    * Returns true if any of the cameras a sequence was started on is still acquiring.
+    * Stops every camera sequence that is still running. A camera that throws is logged and
+    * skipped.
     *
-    * @param cameraDeviceNames the cameras the sequence was started on
-    * @return true if any camera is still acquiring
+    * @param cameraDeviceNames the cameras to stop
+    * @return the cameras that accepted the stop or were not running
+    */
+   private Set<String> stopCameraSequences(Set<String> cameraDeviceNames) {
+      Set<String> stoppedCameras = new HashSet<>();
+      for (String cameraDeviceName : cameraDeviceNames) {
+         try {
+            if (core_.isSequenceRunning(cameraDeviceName)) {
+               core_.stopSequenceAcquisition(cameraDeviceName);
+            }
+            stoppedCameras.add(cameraDeviceName);
+         } catch (Exception e) {
+            core_.logMessage("Error stopping sequence acquisition on "
+                  + cameraDeviceName + ": " + e.getMessage());
+         }
+      }
+      return stoppedCameras;
+   }
+
+   /**
+    * Returns true if any camera sequence is still running.
+    *
+    * @param cameraDeviceNames the cameras to check
+    * @return true if any camera sequence is still running
     */
    private boolean anySequenceRunning(Set<String> cameraDeviceNames) {
       for (String cameraDeviceName : cameraDeviceNames) {
@@ -744,7 +759,7 @@ public class Engine {
                return true;
             }
          } catch (Exception e) {
-            // thrown when this label is not an initialized camera, so it is not acquiring
+            // thrown when this label is not an initialized camera, so it is not running
          }
       }
       return false;

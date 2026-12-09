@@ -141,6 +141,27 @@ public class TestTwoCameraSequenceEnd {
       assertTrue("the acquisition should be aborted", acq_.isAbortRequested());
    }
 
+   /** No timeout is set, so the engine waits for the late frame until the abort. */
+   @Test(timeout = 10000)
+   public void abortStopsCameraThatIsStillRunning() throws Exception {
+      TwoCameraCore core = new TwoCameraCore(LATE_FRAME_NEVER_ARRIVES);
+      setUpEngine(core);
+      Thread abort = new Thread(() -> {
+         try {
+            core.firstEmptyPop.await();
+         } catch (InterruptedException e) {
+            return;
+         }
+         acq_.abort();
+      });
+      abort.start();
+
+      acquireImages(volumeOnTwoCameras());
+      assertTrue("the acquisition should be aborted", acq_.isAbortRequested());
+      assertFalse("the other camera should have been stopped",
+            core.isSequenceRunning(OTHER_CAMERA));
+   }
+
    @Test(timeout = 10000)
    public void slowStoppingCameraWaitedFor() throws Exception {
       TwoCameraCore core = new TwoCameraCore(LATE_FRAME_NEVER_ARRIVES);
@@ -234,6 +255,7 @@ public class TestTwoCameraSequenceEnd {
       private String slowCamera_ = null;
       private boolean slowCameraStopAsked_ = false;
       final CountDownLatch stopAsked = new CountDownLatch(1);
+      final CountDownLatch firstEmptyPop = new CountDownLatch(1);
       int pollsUntilStopped = 0;
       private boolean filled_ = false;
       private int emptyPops_ = 0;
@@ -318,6 +340,7 @@ public class TestTwoCameraSequenceEnd {
          fillOnce();
          if (buffer_.isEmpty()) {
             emptyPops_++;
+            firstEmptyPop.countDown();
             if (emptyPopsBeforeLateFrame_ < 0) {
                running_.put(lateCamera_, false);
             } else if (emptyPops_ == emptyPopsBeforeLateFrame_) {
