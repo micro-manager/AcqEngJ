@@ -163,6 +163,19 @@ public class TestTwoCameraSequenceEnd {
    }
 
    @Test(timeout = 10000)
+   public void timeLimitEndsWaitForCameraThatNeverStops() throws Exception {
+      TwoCameraCore core = new TwoCameraCore(LATE_FRAME_NEVER_ARRIVES);
+      core.stopIgnored(OTHER_CAMERA);
+      setUpEngine(core);
+
+      AcquisitionEvent volume = volumeOnTwoCameras(TIMEOUT_MS);
+      assertThrows(TimeoutException.class, () -> acquireImages(volume));
+      assertFalse("the acquisition should not be aborted", acq_.isAbortRequested());
+      assertTrue("the time limit should be in the core log: " + core.logged,
+            core.loggedMentions("A camera was still running"));
+   }
+
+   @Test(timeout = 10000)
    public void slowStoppingCameraWaitedFor() throws Exception {
       TwoCameraCore core = new TwoCameraCore(LATE_FRAME_NEVER_ARRIVES);
       core.stopsAfterPolls(OTHER_CAMERA, 5);

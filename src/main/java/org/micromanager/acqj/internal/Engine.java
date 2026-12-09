@@ -53,6 +53,8 @@ public class Engine {
 
    private static final int HARDWARE_ERROR_RETRIES = 6;
    private static final int DELAY_BETWEEN_RETRIES_MS = 5;
+   private static final int CAMERA_STOP_WAIT_MS = 5000;
+
    private static CMMCore core_;
    private static Engine singleton_ = null;
    private AcquisitionEvent lastEvent_ = null;
@@ -573,9 +575,15 @@ public class Engine {
                            if (System.currentTimeMillis() - startCopyTime > event.getSequence().get(i).getTimeoutMs()) {
                               timeout = true;
                               Set<String> stoppedCameras = stopCameraSequences(cameraImageCounts.keySet());
+                              long stopWaitStartNs = System.nanoTime();
                               while (anySequenceRunning(stoppedCameras)) {
-                                    // an abort ends this wait: a camera may never report stopped
+                                    // an abort or the time limit ends this wait
                                     if (event.acquisition_.isAbortRequested()) {
+                                       break;
+                                    }
+                                    if ((System.nanoTime() - stopWaitStartNs) / 1000000L > CAMERA_STOP_WAIT_MS) {
+                                       core_.logMessage("A camera was still running "
+                                             + CAMERA_STOP_WAIT_MS + " ms after it was stopped");
                                        break;
                                     }
                                     try {
