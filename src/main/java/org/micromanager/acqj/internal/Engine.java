@@ -768,6 +768,8 @@ public class Engine {
             }
          } catch (Exception e) {
             // thrown when this label is not an initialized camera, so it is not running
+            core_.logMessage("Error checking whether " + cameraDeviceName
+                  + " is running a sequence: " + e.getMessage());
          }
       }
       return false;

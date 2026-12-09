@@ -203,6 +203,8 @@ public class TestTwoCameraSequenceEnd {
             () -> acquireImages(volume));
       assertTrue("the error should say images did not arrive: " + thrown,
             String.valueOf(thrown.getMessage()).contains("Expected images did not arrive"));
+      assertTrue("the failed check should be in the core log: " + core.logged,
+            core.loggedMentions("Error checking whether " + OTHER_CAMERA));
    }
 
    private void setUpEngine(TwoCameraCore core) throws Exception {
