@@ -39,6 +39,8 @@ public class TestTwoCameraSequenceEnd {
    private static final int LATE_CAMERA_STOPS_EARLY = -1;
    private static final int LATE_FRAME_NEVER_ARRIVES = Integer.MAX_VALUE;
 
+   private static final String TIME_LIMIT_LOG = "A camera was still running";
+
    private Engine engine_;
    private Acquisition acq_;
 
@@ -79,6 +81,8 @@ public class TestTwoCameraSequenceEnd {
             2 * SLICES - 1, core.framesPopped);
       assertFalse("the other camera should have been stopped",
             core.isSequenceRunning(OTHER_CAMERA));
+      assertFalse("the time limit should not end this wait: " + core.logged,
+            core.loggedMentions(TIME_LIMIT_LOG));
    }
 
    /**
@@ -99,6 +103,8 @@ public class TestTwoCameraSequenceEnd {
             core.isSequenceRunning(CORE_CAMERA));
       assertTrue("the failed stop should be in the core log: " + core.logged,
             core.loggedMentions("Error stopping sequence acquisition on " + OTHER_CAMERA));
+      assertFalse("the time limit should not end this wait: " + core.logged,
+            core.loggedMentions(TIME_LIMIT_LOG));
    }
 
    /**
@@ -115,6 +121,8 @@ public class TestTwoCameraSequenceEnd {
       assertThrows(TimeoutException.class, () -> acquireImages(volume));
       assertTrue("the refused stop should be in the core log: " + core.logged,
             core.loggedMentions("Error stopping sequence acquisition on " + OTHER_CAMERA));
+      assertFalse("the time limit should not end this wait: " + core.logged,
+            core.loggedMentions(TIME_LIMIT_LOG));
    }
 
    /** The camera's stop returns, but it keeps reporting running. */
@@ -137,6 +145,8 @@ public class TestTwoCameraSequenceEnd {
       AcquisitionEvent volume = volumeOnTwoCameras(TIMEOUT_MS);
       assertThrows(TimeoutException.class, () -> acquireImages(volume));
       assertTrue("the acquisition should be aborted", acq_.isAbortRequested());
+      assertFalse("the abort should end this wait, not the time limit: " + core.logged,
+            core.loggedMentions(TIME_LIMIT_LOG));
    }
 
    /** No timeout is set, so the engine waits for the late frame until the abort. */
@@ -170,7 +180,7 @@ public class TestTwoCameraSequenceEnd {
       assertThrows(TimeoutException.class, () -> acquireImages(volume));
       assertFalse("the acquisition should not be aborted", acq_.isAbortRequested());
       assertTrue("the time limit should be in the core log: " + core.logged,
-            core.loggedMentions("A camera was still running"));
+            core.loggedMentions(TIME_LIMIT_LOG));
    }
 
    @Test(timeout = 10000)
@@ -183,6 +193,8 @@ public class TestTwoCameraSequenceEnd {
       assertThrows(TimeoutException.class, () -> acquireImages(volume));
       assertEquals("the engine should wait until the stopped camera reports that it stopped",
             0, core.pollsUntilStopped);
+      assertFalse("the time limit should not end this wait: " + core.logged,
+            core.loggedMentions(TIME_LIMIT_LOG));
    }
 
    /**
