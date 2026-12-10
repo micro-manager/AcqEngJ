@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,6 +53,8 @@ public class Engine {
 
    private static final int HARDWARE_ERROR_RETRIES = 6;
    private static final int DELAY_BETWEEN_RETRIES_MS = 5;
+   private static final int CAMERA_STOP_WAIT_MS = 5000;
+
    private static CMMCore core_;
    private static Engine singleton_ = null;
    private AcquisitionEvent lastEvent_ = null;
@@ -429,9 +432,7 @@ public class Engine {
             try {
                acquireImages(event, hardwareSequencesInProgress);
             } catch (TimeoutException e) {
-               // Don't abort on a timeout
-               // TODO: this could probably be an option added to the acquisition in the future
-               System.err.println("Timeout while acquiring images");
+               handleImageTimeout(event, e);
             }
 
             // if the acquisition was aborted, make sure everything shuts down properly
@@ -451,8 +452,8 @@ public class Engine {
     * @throws HardwareControlException
     */
    @SuppressWarnings({"checkstyle:LineLength", "checkstyle:Indentation", "checkstyle:ParenPad", "checkstyle:WhitespaceAround", "checkstyle:NonEmptyAtclauseDescription", "checkstyle:JavadocParagraph"})
-   private void acquireImages(final AcquisitionEvent event,
-                              HardwareSequences hardwareSequencesInProgress) throws HardwareControlException, TimeoutException {
+   void acquireImages(final AcquisitionEvent event, HardwareSequences hardwareSequencesInProgress)
+         throws HardwareControlException, TimeoutException {
       HashMap<String, Integer> cameraImageCounts = event.getCameraImageCounts(core_.getCameraDevice());
       try {
          if (event.getSequence() != null && event.getSequence().size() > 1) {
@@ -548,6 +549,9 @@ public class Engine {
             String cameraName = null;
             while (ti == null) {
                if (event.acquisition_.isAbortRequested()) {
+                  if (event.getSequence() != null && event.getSequence().size() > 1) {
+                     stopCameraSequences(cameraImageCounts.keySet());
+                  }
                   return;
                }
 
@@ -561,7 +565,8 @@ public class Engine {
                         cameraName = ti.tags.getString("Camera");
                      } catch (Exception e) {
                         //continue waiting
-                        if (!core_.isSequenceRunning() && core_.getRemainingImageCount() == 0) {
+                        if (!anySequenceRunning(cameraImageCounts.keySet())
+                              && core_.getRemainingImageCount() == 0) {
                            throw new RuntimeException("Expected images did not arrive in circular buffer");
                         }
                         // check it timeout has been exceeded. This is used in the case of a camera waiting for
@@ -569,8 +574,18 @@ public class Engine {
                         if (event.getSequence().get(i).getTimeoutMs() != null) {
                            if (System.currentTimeMillis() - startCopyTime > event.getSequence().get(i).getTimeoutMs()) {
                               timeout = true;
-                              core_.stopSequenceAcquisition();
-                              while (core_.isSequenceRunning()) {
+                              Set<String> stoppedCameras = stopCameraSequences(cameraImageCounts.keySet());
+                              long stopWaitStartNs = System.nanoTime();
+                              while (anySequenceRunning(stoppedCameras)) {
+                                    // an abort or the time limit ends this wait
+                                    if (event.acquisition_.isAbortRequested()) {
+                                       break;
+                                    }
+                                    if ((System.nanoTime() - stopWaitStartNs) / 1000000L > CAMERA_STOP_WAIT_MS) {
+                                       core_.logMessage("A camera was still running "
+                                             + CAMERA_STOP_WAIT_MS + " ms after it was stopped");
+                                       break;
+                                    }
                                     try {
                                         Thread.sleep(1);
                                     } catch (InterruptedException ex) {
@@ -579,6 +594,12 @@ public class Engine {
                               }
                               break;
                            }
+                        }
+                        // the buffer is empty: wait a moment before polling again
+                        try {
+                           Thread.sleep(1);
+                        } catch (InterruptedException ex) {
+                           throw new RuntimeException("Interrupted while waiting for images");
                         }
                      }
                   } else {
@@ -690,6 +711,68 @@ public class Engine {
       if (timeout) {
          throw new TimeoutException("Timeout waiting for images to arrive in circular buffer");
       }
+   }
+
+   /**
+    * Writes the timeout to the core log. The images that arrived are kept and the acquisition
+    * moves on to the next event, unless it was set to abort on a timeout with
+    * {@link Acquisition#setAbortOnTimeout}: then it ends with an error.
+    *
+    * @param event the event that timed out
+    * @param e the timeout exception
+    */
+   private void handleImageTimeout(AcquisitionEvent event, TimeoutException e) {
+      core_.logMessage("Timeout while acquiring images for " + event.getAxesAsJSONString()
+            + ": " + e.getMessage());
+      if (event.acquisition_.isAbortOnTimeout()) {
+         HardwareControlException hce = new HardwareControlException(e.toString());
+         event.acquisition_.abort(hce);
+         throw hce;
+      }
+   }
+
+   /**
+    * Stops every camera sequence that is still running. A camera that throws is logged and
+    * skipped.
+    *
+    * @param cameraDeviceNames the cameras to stop
+    * @return the cameras that accepted the stop or were not running
+    */
+   private Set<String> stopCameraSequences(Set<String> cameraDeviceNames) {
+      Set<String> stoppedCameras = new HashSet<>();
+      for (String cameraDeviceName : cameraDeviceNames) {
+         try {
+            if (core_.isSequenceRunning(cameraDeviceName)) {
+               core_.stopSequenceAcquisition(cameraDeviceName);
+            }
+            stoppedCameras.add(cameraDeviceName);
+         } catch (Exception e) {
+            core_.logMessage("Error stopping sequence acquisition on "
+                  + cameraDeviceName + ": " + e.getMessage());
+         }
+      }
+      return stoppedCameras;
+   }
+
+   /**
+    * Returns true if any camera sequence is still running.
+    *
+    * @param cameraDeviceNames the cameras to check
+    * @return true if any camera sequence is still running
+    */
+   private boolean anySequenceRunning(Set<String> cameraDeviceNames) {
+      for (String cameraDeviceName : cameraDeviceNames) {
+         try {
+            if (core_.isSequenceRunning(cameraDeviceName)) {
+               return true;
+            }
+         } catch (Exception e) {
+            // thrown when this label is not an initialized camera, so it is not running
+            core_.logMessage("Error checking whether " + cameraDeviceName
+                  + " is running a sequence: " + e.getMessage());
+         }
+      }
+      return false;
    }
 
    private void abortIfRequested(AcquisitionEvent event,

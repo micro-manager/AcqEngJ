@@ -79,6 +79,7 @@ public class Acquisition implements AcquisitionAPI {
    private ConcurrentHashMap<TaggedImageProcessor, LinkedBlockingDeque<TaggedImage>>
          processorOutputQueues_ = new ConcurrentHashMap<>();
    public boolean debugMode_ = false;
+   private volatile boolean abortOnTimeout_ = false;
    private ThreadPoolExecutor savingExecutor_ = null;
    private Exception abortException_ = null;
    private Consumer<JSONObject> imageMetadataProcessor_;
@@ -145,6 +146,26 @@ public class Acquisition implements AcquisitionAPI {
 
    public boolean isDebugMode() {
       return debugMode_;
+   }
+
+   /**
+    * Ends the acquisition with an error when an event's images time out, instead of keeping
+    * the images that arrived and moving on to the next event. Only events with a timeout set
+    * through {@link AcquisitionEvent#setTimeoutMs} can time out.
+    *
+    * @param abort true to end the acquisition on a timeout
+    */
+   public void setAbortOnTimeout(boolean abort) {
+      abortOnTimeout_ = abort;
+   }
+
+   /**
+    * Returns true if a timeout while waiting for images ends the acquisition. Defaults to false.
+    *
+    * @return true if a timeout ends the acquisition
+    */
+   public boolean isAbortOnTimeout() {
+      return abortOnTimeout_;
    }
 
    public boolean isAbortRequested() {
